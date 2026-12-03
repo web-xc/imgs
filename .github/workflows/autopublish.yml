@@ -1,19 +1,57 @@
-name: Node.js Package
-# 监测图床分支，2020年10月后github新建仓库默认分支改为main，记得更改
+name: Publish to npm
+
 on:
   push:
     branches:
       - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 同一时间只允许一个发布任务，避免两次推送并发抢同一个版本号
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
 
 jobs:
-  publish-npm:
+  publish:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v2
-      - uses: actions/setup-node@v1
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
-          node-version: "12.x"
-          registry-url: https://registry.npmjs.org/
-      - run: npm publish
+          node-version: "20"
+          registry-url: "https://registry.npmjs.org/"
+
+      - name: Read package name and version
+        id: pkg
+        run: |
+          echo "name=$(node -p 'require("./package.json").name')" >> "$GITHUB_OUTPUT"
+          echo "version=$(node -p 'require("./package.json").version')" >> "$GITHUB_OUTPUT"
+
+      - name: Check if this version is already on npm
+        id: check
         env:
-          NODE_AUTH_TOKEN: ${{secrets.npm_token}}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN || secrets.npm_token }}
+        run: |
+          if npm view "${{ steps.pkg.outputs.name }}@${{ steps.pkg.outputs.version }}" version >/dev/null 2>&1; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::${{ steps.pkg.outputs.name }}@${{ steps.pkg.outputs.version }} 已存在于 npm，跳过发布"
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::${{ steps.pkg.outputs.name }}@${{ steps.pkg.outputs.version }} 尚未发布，准备发布"
+          fi
+
+      - name: Publish to npm
+        if: steps.check.outputs.published == 'false'
+        run: npm publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN || secrets.npm_token }}
+
+      - name: Skip notice
+        if: steps.check.outputs.published == 'true'
+        run: echo "版本 ${{ steps.pkg.outputs.version }} 已存在，本次未发布。如需重新发布请先更新 package.json 中的 version。"
