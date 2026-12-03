@@ -5,13 +5,22 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      bump:
+        description: "版本号递增方式（auto = 以 npm 线上最新版为基础自动 +1）"
+        type: choice
+        default: auto
+        options:
+          - auto
+          - patch
+          - minor
+          - major
+          - none
 
 permissions:
-  contents: read
-  # npm Trusted Publishing (OIDC) 需要；没有 secret 时靠它换取短期发布凭证
-  id-token: write
+  contents: write # 需要把自动升级后的版本号提交回 main
+  id-token: write # npm Trusted Publishing (OIDC) 需要
 
-# 同一时间只允许一个发布任务，避免两次推送并发抢同一个版本号
 concurrency:
   group: npm-publish
   cancel-in-progress: false
@@ -20,40 +29,81 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     env:
-      # 注意：if 条件里不能直接引用 secrets，所以先落到 job 级 env 再判断
-      # 只认 NPM_TOKEN（旧的 npm_token 已失效，不再作为回退，避免又静默 404）
+      # if 条件里不能直接引用 secrets，先落到 env 再判断
       NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          # npm >= 11.5.1 才支持 Trusted Publishing，Node 24 自带
           node-version: "24"
           registry-url: "https://registry.npmjs.org/"
 
-      - name: Read package name and version
-        id: pkg
+      # Trusted Publishing 要求 npm >= 11.5.1，runner 自带的可能偏旧
+      - name: Ensure latest npm
         run: |
-          echo "name=$(node -p 'require("./package.json").name')" >> "$GITHUB_OUTPUT"
-          echo "version=$(node -p 'require("./package.json").version')" >> "$GITHUB_OUTPUT"
-
-      - name: Check npm CLI version
-        run: |
+          npm install -g npm@latest
           npm --version
           node --version
 
-      - name: Check if this version is already on npm
-        id: check
+      # 核心：算出这次要发布的版本号
+      # 规则：本地已手动升过版本（package.json > 线上）就尊重它；否则以线上 latest 为基础自动 +1
+      - name: Compute version
+        id: ver
         run: |
-          if npm view "${{ steps.pkg.outputs.name }}@${{ steps.pkg.outputs.version }}" version >/dev/null 2>&1; then
-            echo "published=true" >> "$GITHUB_OUTPUT"
-            echo "::notice::${{ steps.pkg.outputs.name }}@${{ steps.pkg.outputs.version }} 已存在于 npm，跳过发布"
+          NAME=$(node -p 'require("./package.json").name')
+          CURRENT=$(node -p 'require("./package.json").version')
+          LATEST=$(npm view "$NAME" version 2>/dev/null || echo "0.0.0")
+          MODE="${{ github.event.inputs.bump || 'auto' }}"
+
+          bump() {
+            echo "$1" | awk -F. -v lv="$2" '{
+              if (lv == "major")      printf "%d.0.0\n", $1 + 1
+              else if (lv == "minor") printf "%d.%d.0\n", $1, $2 + 1
+              else                    printf "%d.%d.%d\n", $1, $2, $3 + 1
+            }'
+          }
+
+          # CURRENT 是否大于 LATEST（用 sort -V 做 semver 近似比较）
+          BIGGER=$(printf "%s\n%s\n" "$CURRENT" "$LATEST" | sort -V | tail -1)
+
+          if [ "$CURRENT" != "$LATEST" ] && [ "$BIGGER" = "$CURRENT" ]; then
+            TARGET="$CURRENT"
+            echo "::notice::package.json 版本 $CURRENT 高于线上 $LATEST，按 $CURRENT 发布"
           else
-            echo "published=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::${{ steps.pkg.outputs.name }}@${{ steps.pkg.outputs.version }} 尚未发布，准备发布"
+            case "$MODE" in
+              none)       TARGET="$CURRENT" ;;
+              minor)      TARGET=$(bump "$LATEST" minor) ;;
+              major)      TARGET=$(bump "$LATEST" major) ;;
+              auto|patch) TARGET=$(bump "$LATEST" patch) ;;
+            esac
+            echo "::notice::自动递增版本：$LATEST → $TARGET"
+          fi
+
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "current=$CURRENT" >> "$GITHUB_OUTPUT"
+          echo "latest=$LATEST" >> "$GITHUB_OUTPUT"
+          echo "target=$TARGET" >> "$GITHUB_OUTPUT"
+
+          if [ "$TARGET" = "$LATEST" ]; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::$TARGET 已存在于 npm（bump=none），本次跳过发布"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+
+          if [ "$TARGET" != "$CURRENT" ]; then
+            npm version "$TARGET" --no-git-tag-version --allow-same-version >/dev/null
+            echo "bumped=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::package.json 已改写为 $TARGET"
+          else
+            echo "bumped=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Choose publish credential
@@ -64,22 +114,44 @@ jobs:
             echo "::notice::使用仓库 secret NPM_TOKEN 发布"
           else
             echo "mode=oidc" >> "$GITHUB_OUTPUT"
-            echo "::notice::仓库未配置 NPM_TOKEN，改用 npm Trusted Publishing (OIDC) 发布"
+            echo "::notice::未配置 NPM_TOKEN，改用 npm Trusted Publishing (OIDC)"
           fi
 
-      # 有 token：直接用它发布（token 必须是 granular token 且勾了 Bypass 2FA）
       - name: Publish to npm (token)
-        if: steps.check.outputs.published == 'false' && steps.cred.outputs.mode == 'token'
+        if: steps.ver.outputs.publish == 'true' && steps.cred.outputs.mode == 'token'
         run: npm publish
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
-      # 没有 token：走 OIDC，npm 用 GitHub 的 id-token 换一次性凭证，无需任何密钥
-      # 前提：已在 npmjs.com 的包设置里配置 Trusted Publisher → repo=web-xc/imgs, workflow=autopublish.yml
       - name: Publish to npm (OIDC trusted publishing)
-        if: steps.check.outputs.published == 'false' && steps.cred.outputs.mode == 'oidc'
-        run: npm publish
+        if: steps.ver.outputs.publish == 'true' && steps.cred.outputs.mode == 'oidc'
+        run: |
+          npm publish || {
+            echo "::error::OIDC 发布失败。请检查：① npm 包设置 Settings → Trusted Publisher 是否已配置（owner=web-xc, repo=imgs, workflow=autopublish.yml）；② package.json 的 repository.url 是否与仓库一致；③ 也可改为在仓库 secret 中配置 NPM_TOKEN 走 token 通道。"
+            exit 1
+          }
 
-      - name: Skip notice
-        if: steps.check.outputs.published == 'true'
-        run: echo "版本 ${{ steps.pkg.outputs.version }} 已存在，本次未发布。如需重新发布请先更新 package.json 中的 version。"
+      # 发布成功后把版本号提交回 main，保持 git 与 npm 版本一致
+      # 用 GITHUB_TOKEN 推送不会再次触发 workflow，不会形成循环
+      - name: Commit version bump
+        if: steps.ver.outputs.bumped == 'true' && steps.ver.outputs.publish == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json
+          git commit -m "chore: 自动升级版本号到 ${{ steps.ver.outputs.target }} [skip ci]"
+          git push origin HEAD:${{ github.ref_name }}
+
+      - name: Summary
+        run: |
+          {
+            echo "### 发布结果"
+            echo ""
+            echo "| 项 | 值 |"
+            echo "| --- | --- |"
+            echo "| 包名 | \`${{ steps.ver.outputs.name }}\` |"
+            echo "| 线上旧版本 | \`${{ steps.ver.outputs.latest }}\` |"
+            echo "| 本次版本 | \`${{ steps.ver.outputs.target }}\` |"
+            echo "| 是否发布 | ${{ steps.ver.outputs.publish }} |"
+            echo "| 凭证通道 | ${{ steps.cred.outputs.mode }} |"
+          } >> "$GITHUB_STEP_SUMMARY"
