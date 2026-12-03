@@ -8,6 +8,8 @@ on:
 
 permissions:
   contents: read
+  # npm Trusted Publishing (OIDC) 需要；没有 secret 时靠它换取短期发布凭证
+  id-token: write
 
 # 同一时间只允许一个发布任务，避免两次推送并发抢同一个版本号
 concurrency:
@@ -17,6 +19,10 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    env:
+      # 注意：if 条件里不能直接引用 secrets，所以先落到 job 级 env 再判断
+      # 只认 NPM_TOKEN（旧的 npm_token 已失效，不再作为回退，避免又静默 404）
+      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -24,7 +30,8 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          # npm >= 11.5.1 才支持 Trusted Publishing，Node 24 自带
+          node-version: "24"
           registry-url: "https://registry.npmjs.org/"
 
       - name: Read package name and version
@@ -33,10 +40,13 @@ jobs:
           echo "name=$(node -p 'require("./package.json").name')" >> "$GITHUB_OUTPUT"
           echo "version=$(node -p 'require("./package.json").version')" >> "$GITHUB_OUTPUT"
 
+      - name: Check npm CLI version
+        run: |
+          npm --version
+          node --version
+
       - name: Check if this version is already on npm
         id: check
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN || secrets.npm_token }}
         run: |
           if npm view "${{ steps.pkg.outputs.name }}@${{ steps.pkg.outputs.version }}" version >/dev/null 2>&1; then
             echo "published=true" >> "$GITHUB_OUTPUT"
@@ -46,11 +56,29 @@ jobs:
             echo "::notice::${{ steps.pkg.outputs.name }}@${{ steps.pkg.outputs.version }} 尚未发布，准备发布"
           fi
 
-      - name: Publish to npm
-        if: steps.check.outputs.published == 'false'
+      - name: Choose publish credential
+        id: cred
+        run: |
+          if [ -n "$NPM_TOKEN" ]; then
+            echo "mode=token" >> "$GITHUB_OUTPUT"
+            echo "::notice::使用仓库 secret NPM_TOKEN 发布"
+          else
+            echo "mode=oidc" >> "$GITHUB_OUTPUT"
+            echo "::notice::仓库未配置 NPM_TOKEN，改用 npm Trusted Publishing (OIDC) 发布"
+          fi
+
+      # 有 token：直接用它发布（token 必须是 granular token 且勾了 Bypass 2FA）
+      - name: Publish to npm (token)
+        if: steps.check.outputs.published == 'false' && steps.cred.outputs.mode == 'token'
         run: npm publish
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN || secrets.npm_token }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      # 没有 token：走 OIDC，npm 用 GitHub 的 id-token 换一次性凭证，无需任何密钥
+      # 前提：已在 npmjs.com 的包设置里配置 Trusted Publisher → repo=web-xc/imgs, workflow=autopublish.yml
+      - name: Publish to npm (OIDC trusted publishing)
+        if: steps.check.outputs.published == 'false' && steps.cred.outputs.mode == 'oidc'
+        run: npm publish
 
       - name: Skip notice
         if: steps.check.outputs.published == 'true'
