@@ -193,6 +193,19 @@ body{background-color:#f4f4f4!important;background-image:url(../img/postssback.s
   }
 }
 
+/* ---------- 手机端侧边菜单：展开后不再被裁掉一截 ----------
+ * 01-theme-base.css 里面板原位是 right:-300px、展开位移 -103%（按 268px 宽算 = 276px），
+ * 两者刚好对上；但 04-nav-and-posts.css 把原位改成了 right:-290px!important，
+ * 位移没跟着改，于是展开后面板右边缘超出视口 14px，菜单最右边被切掉。
+ * 这里把位移换成绝对值，跟 -290px 对齐，展开后正好贴齐屏幕右边。
+ */
+@media screen and (max-width: 768px) {
+  #sidebar #sidebar-menus.open {
+    -webkit-transform: translate3d(-290px, 0, 0) !important;
+    transform: translate3d(-290px, 0, 0) !important;
+  }
+}
+
 /* ---------- 文章页头部元信息：窄屏整块换行，日期不被拆开 ---------- */
 @media screen and (max-width: 768px) {
   #post-meta .meta-firstline,
