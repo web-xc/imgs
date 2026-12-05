@@ -187,11 +187,122 @@ function bindScrollPercent () {
   window.addEventListener('resize', percent, { passive: true })
 }
 
+/* ---------- 页面预取：把 pjax 的 700ms 往返提前到「还没点」的时候 ----------
+ *
+ * 现状：站点走 pjax，切页时要先 XHR 拉一整页 HTML。线上 HTML 由 Cloudflare
+ * 回源 GitHub Pages（cf-cache-status: DYNAMIC），TTFB 1.0~2.3s，实测切一次页
+ * 内容出现要 730ms，其中 719ms 全花在这一个 XHR 上，DOM 渲染本身只要几十毫秒。
+ *
+ * 而 HTML 带 Cache-Control: max-age=600 —— 只要提前把页面抓进 HTTP 缓存，
+ * pjax 的同一个 XHR 就会命中缓存（实测 11ms）。所以这里做三件事：
+ *
+ *   1) 视口预取：滚动到可见的文章链接，进视口就预取，最多 4 个（手机 3 个）；
+ *   2) 悬停 / 按下预取：鼠标移上去、手指按下立刻预取，兜住视口没覆盖到的链接；
+ *   3) 省流量：saveData 或 2G/慢速网络直接不预取，避免拿用户流量换速度。
+ *
+ * 只用 fetch()，响应体丢掉，浏览器把结果留在 HTTP 缓存里给 pjax 用。
+ */
+function bindPrefetch () {
+  if (window.__btfPrefetchBound) return
+  window.__btfPrefetchBound = true
+
+  var conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection
+  if (navigator.onLine === false) return
+  if (conn && (conn.saveData || /(^|-)2g$/.test(conn.effectiveType || ''))) return
+
+  var isPhone = window.matchMedia('(max-width: 768px)').matches
+  var LIMIT = isPhone ? 3 : 4
+  var seen = Object.create(null)
+  var count = 0
+
+  // 只预取「页面」，不预取图片 / 附件 / 锚点 / 外链
+  function target (a) {
+    if (!a || !a.href) return ''
+    if (a.target && a.target !== '_self') return ''
+    if (a.hasAttribute('download') || a.getAttribute('rel') === 'nofollow') return ''
+    if (a.host !== location.host) return ''
+    var url = a.href.split('#')[0]
+    if (!url || url === location.href.split('#')[0]) return ''
+    if (!/\/($|\?)|\/index\.html$|\.html$/.test(url)) return ''
+    return url
+  }
+
+  function warm (url) {
+    if (!url || seen[url] || count >= LIMIT) return
+    seen[url] = 1
+    count++
+    try {
+      // priority 只在较新的 Chrome 上生效，其余浏览器会忽略这个字段
+      fetch(url, { credentials: 'same-origin', priority: 'low' })['catch'](function () {})
+    } catch (e) {}
+  }
+
+  function warmFrom (el) {
+    var a = el && el.closest ? el.closest('a[href]') : null
+    if (a) warm(target(a))
+  }
+
+  // 1) 视口预取。按「用户最可能点的顺序」挑候选：
+  //    文章卡片 > 翻页 > 侧栏 > 其余（导航菜单排在最后，
+  //    因为菜单一共就几个链接，用户很少连着点两次）。
+  if ('IntersectionObserver' in window) {
+    var GROUPS = [
+      '#recent-posts .article-title',
+      '#recent-posts .post_cover a[href]',
+      '.pagination a[href]',
+      '#aside-content a[href]',
+      'a[href]'
+    ]
+
+    var io = new IntersectionObserver(function (entries) {
+      for (var i = 0; i < entries.length; i++) {
+        if (!entries[i].isIntersecting) continue
+        warm(target(entries[i].target))
+        io.unobserve(entries[i].target)
+        if (count >= LIMIT) break
+      }
+    }, { rootMargin: '200px 0px' })
+
+    var observe = function () {
+      // 只观察优先级最高的若干个，避免 200 个链接全挂上观察器
+      var picked = []
+      var pickedSet = Object.create(null)
+      for (var g = 0; g < GROUPS.length && picked.length < LIMIT + 2; g++) {
+        var links = document.querySelectorAll(GROUPS[g])
+        for (var i = 0; i < links.length && picked.length < LIMIT + 2; i++) {
+          var url = target(links[i])
+          if (!url || pickedSet[url] || seen[url]) continue
+          pickedSet[url] = 1
+          picked.push(links[i])
+        }
+      }
+      for (var k = 0; k < picked.length; k++) io.observe(picked[k])
+    }
+
+    // 等首屏渲染完再扫，别和图片抢带宽
+    if (window.requestIdleCallback) requestIdleCallback(observe, { timeout: 1500 })
+    else setTimeout(observe, 800)
+
+    document.addEventListener('pjax:complete', function () {
+      count = 0
+      if (window.requestIdleCallback) requestIdleCallback(observe, { timeout: 1500 })
+      else setTimeout(observe, 500)
+    })
+  }
+
+  // 2) 悬停 / 按下：即时兜底
+  var onIntent = function (e) { warmFrom(e.target) }
+  document.addEventListener('mouseover', onIntent, { passive: true })
+  document.addEventListener('pointerdown', onIntent, { passive: true })
+  document.addEventListener('touchstart', onIntent, { passive: true })
+}
+
 function initLegacyStyle () {
   categoriesBarActive()
   topCategoriesBarScroll()
   bindScrollPercent()
   bindNavSticky()
+  bindPrefetch()
   percent()
 }
 

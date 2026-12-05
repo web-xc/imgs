@@ -71,17 +71,208 @@ body{background-color:#f4f4f4!important;background-image:url(../img/postssback.s
  * 原则：原站（Butterfly 4.4.0 编译产物 + webxc 魔改样式）已有的视觉，
  *       一律不在本文件重复声明；这里只修原站自身就存在的缺陷。
  *
- * 当前只做一件事：
- *   1) 隐藏导航栏里那个「居中页名」容器
- *      原站 center#name-container 同时写了 top:15% 与 bottom:60px，
- *      在 60px 高的遮罩里高度算成负数，标题被挤到导航条下方，
- *      只露出一条白底文字（滚动时的白条 / 与菜单重叠都来自这里）。
- *      源站的这个页名本来就没法正常显示，直接不渲染最干净：
- *      导航条保持完整可用（站名 + 搜索 + 夜间模式 + 居中菜单），
- *      回到顶部继续走右下角按钮和标题 hover。
+ * 1) 隐藏导航栏里那个「居中页名」容器
+ *    原站 center#name-container 同时写了 top:15% 与 bottom:60px，
+ *    在 60px 高的遮罩里高度算成负数，标题被挤到导航条下方，
+ *    只露出一条白底文字（滚动时的白条 / 与菜单重叠都来自这里）。
+ *    源站的这个页名本来就没法正常显示，直接不渲染最干净：
+ *    导航条保持完整可用（站名 + 搜索 + 夜间模式 + 居中菜单），
+ *    回到顶部继续走右下角按钮和标题 hover。
+ *
+ * 2) 首页文章卡片在窄屏改成单列
+ *    07-theme-vars.css 的卡片是「PC 两列 + 卡内左右分栏」的固定写法：
+ *    卡片 49%、封面 44%、信息栏 float:right 固定 198px、标题 margin-left:-25px。
+ *    这些规则不带媒体查询，768px 以下照样生效，于是窄屏上封面被压到 44%、
+ *    标题只剩 198px、标签和「发表于」挤成两行，没有封面的卡片左边还空一块。
+ *
+ *    这里只改卡片内部的封面与信息栏，不改 .recent-post-item 本身：
+ *    轮播 banner 是插件以 .recent-post-item 的身份插进 #recent-posts 的，
+ *    动父元素会把它一起改坏。父元素在 768px 以下本来就是 width:100%，
+ *    把两个子元素的 float 去掉、宽度拉满，自然就上下堆叠成单列了。
+ *
+ * 3) 窄屏下的分页按钮、正文宽元素
  * ============================================================ */
 
 #page-header .mask-name-container,
 #page-header center#name-container {
   display: none !important;
+}
+
+/* ---------- 首页 / 分类 / 标签：窄屏单列卡片 ---------- */
+@media screen and (max-width: 768px) {
+  /* 卡片间距：窄屏不再用虚线分隔，卡片自身有底色和阴影。
+     04-nav-and-posts.css 里那条带 .layout 前缀，特异性更高，这里要跟着加 */
+  #recent-posts > .recent-post-item,
+  .layout #recent-posts > .recent-post-item,
+  .layout #recent-posts > .recent-post-item:not(:first-child) {
+    margin-top: 12px !important;
+    border-bottom: none !important;
+    overflow: hidden;
+  }
+
+  #recent-posts > .recent-post-item:first-child {
+    margin-top: 0 !important;
+  }
+
+  /* 封面：整宽、固定比例，不再被 44% 挤压 */
+  #recent-posts > .recent-post-item .post_cover {
+    float: none !important;
+    width: 100% !important;
+    height: auto !important;
+    aspect-ratio: 16 / 9;
+    max-height: 240px;
+    border-radius: 0 !important;
+  }
+
+  /* 封面内的图片：铺满，去掉桌面端那圈 15px / 10px 的内缩 */
+  #recent-posts > .recent-post-item .post_cover img.post_bg {
+    width: 100% !important;
+    height: 100% !important;
+    margin: 0 !important;
+    border-radius: 0 !important;
+    object-fit: cover;
+  }
+
+  /* 文字区：整宽、正常内边距，清掉 float 与负边距 */
+  #recent-posts > .recent-post-item > .recent-post-info {
+    float: none !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 12px 14px 14px !important;
+    box-sizing: border-box;
+  }
+
+  #recent-posts > .recent-post-item > .recent-post-info > .article-title {
+    display: -webkit-box !important;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2 !important;
+    white-space: normal !important;
+    overflow: hidden;
+    margin: 0 0 8px !important;
+    padding: 0 !important;
+    font-size: 1.02rem !important;
+    line-height: 1.5 !important;
+    font-weight: 600 !important;
+  }
+
+  /* 「发表于 / 分类 / 标签」整行换行，不再被 198px 截断 */
+  #recent-posts > .recent-post-item > .recent-post-info > .article-meta-wrap {
+    display: flex !important;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 12px;
+    margin: 0 !important;
+    font-size: 0.8rem !important;
+    line-height: 1.9;
+  }
+
+  #recent-posts > .recent-post-item > .recent-post-info > .article-meta-wrap .article-meta-separator {
+    display: none !important;
+  }
+
+  /* 「最新」角标贴到封面右上角，别压在标题上 */
+  #recent-posts > .recent-post-item .newPost-right {
+    right: 0 !important;
+    border-radius: 0 0 0 10px;
+  }
+
+  /* 窄屏不显示摘要，保持与 PC 一致的「标题 + 元信息」卡片 */
+  #recent-posts > .recent-post-item > .recent-post-info > .content {
+    display: none !important;
+  }
+
+  /* ---------- 分页按钮：PC 上是固定 300px，窄屏要能收缩 ---------- */
+  .layout > div .pagination a.extend.next,
+  .layout > div .pagination a.extend.prev,
+  .layout > .recent-posts .pagination > *:not(.space),
+  .layout > div:not(.recent-posts) .pagination > *:not(.space) {
+    width: auto !important;
+    min-width: 8em;
+    max-width: 100% !important;
+    box-sizing: border-box;
+  }
+}
+
+/* ---------- 文章页头部元信息：窄屏整块换行，日期不被拆开 ---------- */
+@media screen and (max-width: 768px) {
+  #post-meta .meta-firstline,
+  #post-meta .meta-secondline {
+    display: flex !important;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+  }
+
+  #post-meta .meta-firstline > span,
+  #post-meta .meta-secondline > span {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 4px;
+  }
+
+  /* 「2026-12-03」这种不能被折成两行 */
+  #post-meta time,
+  #post-meta .post-meta-label,
+  #post-meta .post-meta-icon {
+    white-space: nowrap;
+  }
+
+  /* 窄屏去掉竖线分隔，靠间距区分，省出一行高度 */
+  #post-meta .post-meta-separator {
+    display: none !important;
+  }
+}
+
+/* ---------- 正文里的宽元素：表格 / 代码块 / 图片不撑破卡片 ---------- */
+@media screen and (max-width: 768px) {
+  #article-container {
+    word-break: break-word;
+  }
+
+  #article-container img {
+    max-width: 100%;
+    height: auto;
+  }
+
+  /* 表格默认不换行，窄屏会顶出容器；这里允许单元格内折行并兜住横向滚动 */
+  #article-container table {
+    display: block;
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  #article-container table th,
+  #article-container table td {
+    white-space: normal;
+    word-break: break-word;
+  }
+
+  /* 代码块内部的 table/td 是 highlight 自己的排版结构，别被上面的规则带走：
+     恢复成「整块横向滚动、代码不折行」，长命令才能看全 */
+  #article-container figure.highlight table {
+    width: auto;
+    display: block;
+    overflow: auto;
+  }
+
+  #article-container figure.highlight table th,
+  #article-container figure.highlight table td {
+    white-space: pre;
+    word-break: normal;
+  }
+
+  #article-container figure.highlight,
+  #article-container pre {
+    max-width: 100%;
+    overflow-x: auto;
+    word-break: normal;
+  }
+
+  /* 超长英文串 / URL 不撑破正文 */
+  #article-container a,
+  #article-container code {
+    word-break: break-word;
+  }
 }
