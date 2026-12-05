@@ -1,4 +1,7 @@
-window.addEventListener('load', () => {
+// 绑在 DOMContentLoaded 而不是 load：
+// load 要等页面上最后一张图下载完，而正文插图分散在第三方主机上，
+// 慢的时候 load 能拖到十几秒——在那之前搜索按钮是点不动的。
+document.addEventListener('DOMContentLoaded', () => {
   let loadFlag = false
   let dataObj = []
   const $searchMask = document.getElementById('search-mask')
