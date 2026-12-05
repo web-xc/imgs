@@ -1,0 +1,17 @@
+# npm 包里只放「会被线上用到」的东西。
+#
+# banner/ 59MB、html/ 19MB 是两个老目录，博客里引用它们时都写死了版本号
+# （webxc@1.0.0/banner/…、webxc@1.0.12/banner/… 这类），npm 上的历史版本
+# 永远在那儿，新版本完全不需要再带一份。
+#
+# 带这两坨的结果是 tarball 92MB，公益镜像回源 npm 经常超时（连续 5 分钟 424
+# MirrorFailed），发一版要等它自愈才能用。排除之后包体降到 ~15MB。
+#
+# 注意：cover / logo / post / lxfs / butterfly 必须留着 —— 博客里存在
+# webxc/cover/…、webxc/logo/…、webxc/post/… 这种不带版本号的地址，
+# 会解析到 latest，删了就直接 404。
+banner/
+html/
+scripts/
+PUBLISH.md
+.github/
