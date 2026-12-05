@@ -193,6 +193,43 @@ body{background-color:#f4f4f4!important;background-image:url(../img/postssback.s
   }
 }
 
+/* ---------- 上下篇 / 相关推荐：让白字压得住封面图 ----------
+ * 这两块是「封面当背景 + 白字压在上面」，而本站封面基本都把标题烧进图里了，
+ * 叠上去就是两行字互相打架。原样式用 img{opacity:.4} 想压暗，但容器没有底色，
+ * 等于把图摊在浅色页面背景上，反而更亮。
+ * 处理：补黑底、把封面模糊掉（成了质感底图而不是第二份标题），再压一层渐变，
+ * 文字抬到最上层。
+ */
+#pagination .prev-post a,
+#pagination .next-post a {
+  background-color: #000;
+}
+
+#pagination .prev-post img,
+#pagination .next-post img,
+.relatedPosts > .relatedPosts-list > div img {
+  filter: blur(3px) brightness(0.75);
+  transform: scale(1.08);
+  opacity: 0.55;
+}
+
+#pagination .prev-post a::after,
+#pagination .next-post a::after,
+.relatedPosts > .relatedPosts-list > div::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.15) 0%, rgba(0, 0, 0, 0.65) 100%);
+}
+
+#pagination .pagination-info,
+.relatedPosts > .relatedPosts-list .content {
+  position: relative;
+  z-index: 2;
+}
+
 /* ---------- 手机端侧边菜单：展开后不再被裁掉一截 ----------
  * 01-theme-base.css 里面板原位是 right:-300px、展开位移 -103%（按 268px 宽算 = 276px），
  * 两者刚好对上；但 04-nav-and-posts.css 把原位改成了 right:-290px!important，
