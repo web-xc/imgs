@@ -12,6 +12,8 @@
  *      themes/butterfly/scripts/filters/perf.js 把 URL 挂到本标签的 data-swiper-*
  *      上，pjax 切回首页时在这里按需补下载。
  *   3) 容器上已有实例时先销毁再重建，避免 pjax 重复初始化。
+ *   4) 打开 fadeEffect.crossFade —— 原站配置下（fade + loop）旧幻灯片不会淡出，
+ *      切几次就叠成一片，这是之前「banner 偶尔糊掉」的真因，详见下方构造参数处的注释。
  */
 (function () {
   var self = document.currentScript
@@ -37,6 +39,11 @@
       passiveListeners: true,
       spaceBetween: 30,
       effect: 'fade',
+      // 不加 crossFade 的话，Swiper 5.4.5 在 loop + fade 下只给新幻灯片加透明度，
+      // 老幻灯片永远停在不透明状态：切 3 次就有 4 张叠在一起，标题糊成一团。
+      // 实测（computed opacity）：旧幻灯片 1.00 保持不动，新幻灯片 0→1 淡入；
+      // 加上之后才是真正的交叉淡入淡出（1.00 → 0.89 → 0.33 → 0.05 → 0）。
+      fadeEffect: { crossFade: true },
       loop: true,
       autoplay: {
         disableOnInteraction: false,
