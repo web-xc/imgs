@@ -1,6 +1,6 @@
 {
   "name": "webxc",
-  "version": "1.0.25",
+  "version": "1.0.26",
   "description": "webxc static assets",
   "main": "index.js",
   "scripts": {
