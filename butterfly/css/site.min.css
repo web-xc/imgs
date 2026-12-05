@@ -79,18 +79,14 @@ body{background-color:#f4f4f4!important;background-image:url(../img/postssback.s
  *    导航条保持完整可用（站名 + 搜索 + 夜间模式 + 居中菜单），
  *    回到顶部继续走右下角按钮和标题 hover。
  *
- * 2) 首页文章卡片在窄屏改成单列
- *    07-theme-vars.css 的卡片是「PC 两列 + 卡内左右分栏」的固定写法：
- *    卡片 49%、封面 44%、信息栏 float:right 固定 198px、标题 margin-left:-25px。
- *    这些规则不带媒体查询，768px 以下照样生效，于是窄屏上封面被压到 44%、
- *    标题只剩 198px、标签和「发表于」挤成两行，没有封面的卡片左边还空一块。
+ * 2) 窄屏适配：只调宽度，不动排布
+ *    原站首页卡片是「左封面 44% + 右文字栏」的两栏结构，文字栏写死
+ *    198px、标题再往左拉 25px。390px 手机上刚好放得下，320/360 上
+ *    141 + 198 就超出屏宽，文字栏被挤到封面下面、还压进封面区域。
+ *    这里只把文字栏从 198px 改成「剩余宽度」，并把 -25px 的负边距归零，
+ *    封面仍 44%、高度仍 125px、左右结构、卡片间距、虚线分隔全部保持原样。
  *
- *    这里只改卡片内部的封面与信息栏，不改 .recent-post-item 本身：
- *    轮播 banner 是插件以 .recent-post-item 的身份插进 #recent-posts 的，
- *    动父元素会把它一起改坏。父元素在 768px 以下本来就是 width:100%，
- *    把两个子元素的 float 去掉、宽度拉满，自然就上下堆叠成单列了。
- *
- * 3) 窄屏下的分页按钮、正文宽元素
+ * 3) 窄屏下正文里会撑破卡片的宽元素（表格 / 代码块 / 长链接）
  * ============================================================ */
 
 #page-header .mask-name-container,
@@ -98,136 +94,31 @@ body{background-color:#f4f4f4!important;background-image:url(../img/postssback.s
   display: none !important;
 }
 
-/* ---------- 首页 / 分类 / 标签：窄屏单列卡片 ---------- */
+/* ---------- 首页 / 分类 / 标签：左图右文按剩余宽度收 ---------- */
 @media screen and (max-width: 768px) {
-  /* 卡片间距：窄屏不再用虚线分隔，卡片自身有底色和阴影。
-     04-nav-and-posts.css 里那条带 .layout 前缀，特异性更高，这里要跟着加 */
-  #recent-posts > .recent-post-item,
-  .layout #recent-posts > .recent-post-item,
-  .layout #recent-posts > .recent-post-item:not(:first-child) {
-    margin-top: 12px !important;
-    border-bottom: none !important;
-    overflow: hidden;
-  }
-
-  #recent-posts > .recent-post-item:first-child {
-    margin-top: 0 !important;
-  }
-
-  /* 封面：整宽、固定比例，不再被 44% 挤压 */
-  #recent-posts > .recent-post-item .post_cover {
-    float: none !important;
-    width: 100% !important;
-    height: auto !important;
-    aspect-ratio: 16 / 9;
-    max-height: 240px;
-    border-radius: 0 !important;
-  }
-
-  /* 封面内的图片：铺满，去掉桌面端那圈 15px / 10px 的内缩 */
-  #recent-posts > .recent-post-item .post_cover img.post_bg {
-    width: 100% !important;
-    height: 100% !important;
-    margin: 0 !important;
-    border-radius: 0 !important;
-    object-fit: cover;
-  }
-
-  /* 文字区：整宽、正常内边距，清掉 float 与负边距 */
+  /* 文字栏：原来是 float:right + width:198px!important。
+     改成跟随剩余宽度（封面固定 44%），窄屏不再掉到封面下面 */
   #recent-posts > .recent-post-item > .recent-post-info {
-    float: none !important;
-    width: 100% !important;
-    margin: 0 !important;
-    padding: 12px 14px 14px !important;
+    width: calc(100% - 44%) !important;
     box-sizing: border-box;
+    padding-right: 8px;
   }
 
-  #recent-posts > .recent-post-item > .recent-post-info > .article-title {
-    display: -webkit-box !important;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2 !important;
-    white-space: normal !important;
-    overflow: hidden;
-    margin: 0 0 8px !important;
-    padding: 0 !important;
-    font-size: 1.02rem !important;
-    line-height: 1.5 !important;
-    font-weight: 600 !important;
-  }
-
-  /* 「发表于 / 分类 / 标签」整行换行，不再被 198px 截断 */
+  /* 标题与元信息原来用 margin-left:-25px 往封面里塞，
+     窄屏会直接压在图片上；这里归零，其余字号/行数/行高保持原样式 */
+  #recent-posts > .recent-post-item > .recent-post-info > .article-title,
   #recent-posts > .recent-post-item > .recent-post-info > .article-meta-wrap {
-    display: flex !important;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 2px 12px;
-    margin: 0 !important;
-    font-size: 0.8rem !important;
-    line-height: 1.9;
+    margin-left: 0 !important;
   }
 
-  #recent-posts > .recent-post-item > .recent-post-info > .article-meta-wrap .article-meta-separator {
-    display: none !important;
+  /* 320px 上「发表于 2026-05-03」会被折成「2026-05-」+「03」，
+     「前端技术栈」折成「前端技术」+「栈」。只把日期和分类/标签这两段
+     各自锁成不可折，折行仍发生在原来那个「|」的位置，排布不变 */
+  #recent-posts > .recent-post-item > .recent-post-info > .article-meta-wrap .post-meta-date,
+  #recent-posts > .recent-post-item > .recent-post-info > .article-meta-wrap time,
+  #recent-posts > .recent-post-item > .recent-post-info > .article-meta-wrap a {
+    white-space: nowrap;
   }
-
-  /* 「最新」角标贴到封面右上角，别压在标题上 */
-  #recent-posts > .recent-post-item .newPost-right {
-    right: 0 !important;
-    border-radius: 0 0 0 10px;
-  }
-
-  /* 窄屏不显示摘要，保持与 PC 一致的「标题 + 元信息」卡片 */
-  #recent-posts > .recent-post-item > .recent-post-info > .content {
-    display: none !important;
-  }
-
-  /* ---------- 分页按钮：PC 上是固定 300px，窄屏要能收缩 ---------- */
-  .layout > div .pagination a.extend.next,
-  .layout > div .pagination a.extend.prev,
-  .layout > .recent-posts .pagination > *:not(.space),
-  .layout > div:not(.recent-posts) .pagination > *:not(.space) {
-    width: auto !important;
-    min-width: 8em;
-    max-width: 100% !important;
-    box-sizing: border-box;
-  }
-}
-
-/* ---------- 上下篇 / 相关推荐：让白字压得住封面图 ----------
- * 这两块是「封面当背景 + 白字压在上面」，而本站封面基本都把标题烧进图里了，
- * 叠上去就是两行字互相打架。原样式用 img{opacity:.4} 想压暗，但容器没有底色，
- * 等于把图摊在浅色页面背景上，反而更亮。
- * 处理：补黑底、把封面模糊掉（成了质感底图而不是第二份标题），再压一层渐变，
- * 文字抬到最上层。
- */
-#pagination .prev-post a,
-#pagination .next-post a {
-  background-color: #000;
-}
-
-#pagination .prev-post img,
-#pagination .next-post img,
-.relatedPosts > .relatedPosts-list > div img {
-  filter: blur(3px) brightness(0.75);
-  transform: scale(1.08);
-  opacity: 0.55;
-}
-
-#pagination .prev-post a::after,
-#pagination .next-post a::after,
-.relatedPosts > .relatedPosts-list > div::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-  background: linear-gradient(180deg, rgba(0, 0, 0, 0.15) 0%, rgba(0, 0, 0, 0.65) 100%);
-}
-
-#pagination .pagination-info,
-.relatedPosts > .relatedPosts-list .content {
-  position: relative;
-  z-index: 2;
 }
 
 /* ---------- 手机端侧边菜单：展开后不再被裁掉一截 ----------
@@ -243,34 +134,12 @@ body{background-color:#f4f4f4!important;background-image:url(../img/postssback.s
   }
 }
 
-/* ---------- 文章页头部元信息：窄屏整块换行，日期不被拆开 ---------- */
+/* ---------- 文章页头部元信息：日期不被折成两行 ---------- */
 @media screen and (max-width: 768px) {
-  #post-meta .meta-firstline,
-  #post-meta .meta-secondline {
-    display: flex !important;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px 12px;
-  }
-
-  #post-meta .meta-firstline > span,
-  #post-meta .meta-secondline > span {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0 4px;
-  }
-
-  /* 「2026-12-03」这种不能被折成两行 */
   #post-meta time,
   #post-meta .post-meta-label,
   #post-meta .post-meta-icon {
     white-space: nowrap;
-  }
-
-  /* 窄屏去掉竖线分隔，靠间距区分，省出一行高度 */
-  #post-meta .post-meta-separator {
-    display: none !important;
   }
 }
 
