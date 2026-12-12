@@ -1,0 +1,22 @@
+/* 鸿蒙字体
+ *
+ * 原方案是从主题带过来的 54 个 woff2 分片，每个 @font-face 的 unicode-range
+ * 写的是「该分片最小码点-最大码点」这样一段连续区间（例如 U+9aa2-ffe5，
+ * 这一万多个码点里其实只映射了 1491 个）。结果是几乎任何一个汉字都会落进
+ * 几乎每一个分片的区间，浏览器干脆把 54 片全下下来 —— 单页 844KB、49 个请求，
+ * 而整站每页实际只用到几百个不同的字。
+ *
+ * 现在改成：把 54 片合并成一份完整字体，再按「整站真正会渲染到的字符」做子集
+ * （1961 个字符，覆盖正文、标题、导航、评论区与搜索面板的文案），输出一个文件。
+ * 231KB、一次请求，字形轮廓与原来完全一致（hmtx 宽度逐字比对无差异）。
+ *
+ * 以后新增文章出现这套字符集以外的生僻字，会回退到 font-family 栈里的系统字体，
+ * 不会空白。要让它也进子集，跑一次 node assets-npm/subset-font.js。
+ */
+@font-face {
+  font-family: 'HarmonyOS_Regular';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/harmonyos/HarmonyOS_Regular.subset.woff2') format('woff2');
+}

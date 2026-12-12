@@ -1,0 +1,131 @@
+/* ============================================================
+ * 99-overrides.css —— 收尾修正层（必须最后加载）
+ * 位置：source/css/legacy/，由 inject.head 末尾引入
+ *
+ * 原则：原站（Butterfly 4.4.0 编译产物 + webxc 魔改样式）已有的视觉，
+ *       一律不在本文件重复声明；这里只修原站自身就存在的缺陷。
+ *
+ * 1) 隐藏导航栏里那个「居中页名」容器
+ *    原站 center#name-container 同时写了 top:15% 与 bottom:60px，
+ *    在 60px 高的遮罩里高度算成负数，标题被挤到导航条下方，
+ *    只露出一条白底文字（滚动时的白条 / 与菜单重叠都来自这里）。
+ *    源站的这个页名本来就没法正常显示，直接不渲染最干净：
+ *    导航条保持完整可用（站名 + 搜索 + 夜间模式 + 居中菜单），
+ *    回到顶部继续走右下角按钮和标题 hover。
+ *
+ * 2) 窄屏适配：只调宽度，不动排布
+ *    原站首页卡片是「左封面 44% + 右文字栏」的两栏结构，文字栏写死
+ *    198px、标题再往左拉 25px。390px 手机上刚好放得下，320/360 上
+ *    141 + 198 就超出屏宽，文字栏被挤到封面下面、还压进封面区域。
+ *    这里只把文字栏从 198px 改成「剩余宽度」，并把 -25px 的负边距归零，
+ *    封面仍 44%、高度仍 125px、左右结构、卡片间距、虚线分隔全部保持原样。
+ *
+ * 3) 窄屏下正文里会撑破卡片的宽元素（表格 / 代码块 / 长链接）
+ * ============================================================ */
+
+#page-header .mask-name-container,
+#page-header center#name-container {
+  display: none !important;
+}
+
+/* ---------- 首页 / 分类 / 标签：左图右文按剩余宽度收 ---------- */
+@media screen and (max-width: 768px) {
+  /* 文字栏：原来是 float:right + width:198px!important。
+     改成跟随剩余宽度（封面固定 44%），窄屏不再掉到封面下面 */
+  #recent-posts > .recent-post-item > .recent-post-info {
+    width: calc(100% - 44%) !important;
+    box-sizing: border-box;
+    padding-right: 8px;
+  }
+
+  /* 标题与元信息原来用 margin-left:-25px 往封面里塞，
+     窄屏会直接压在图片上；这里归零，其余字号/行数/行高保持原样式 */
+  #recent-posts > .recent-post-item > .recent-post-info > .article-title,
+  #recent-posts > .recent-post-item > .recent-post-info > .article-meta-wrap {
+    margin-left: 0 !important;
+  }
+
+  /* 320px 上「发表于 2026-05-03」会被折成「2026-05-」+「03」，
+     「前端技术栈」折成「前端技术」+「栈」。只把日期和分类/标签这两段
+     各自锁成不可折，折行仍发生在原来那个「|」的位置，排布不变 */
+  #recent-posts > .recent-post-item > .recent-post-info > .article-meta-wrap .post-meta-date,
+  #recent-posts > .recent-post-item > .recent-post-info > .article-meta-wrap time,
+  #recent-posts > .recent-post-item > .recent-post-info > .article-meta-wrap a {
+    white-space: nowrap;
+  }
+}
+
+/* ---------- 手机端侧边菜单：展开后不再被裁掉一截 ----------
+ * 01-theme-base.css 里面板原位是 right:-300px、展开位移 -103%（按 268px 宽算 = 276px），
+ * 两者刚好对上；但 04-nav-and-posts.css 把原位改成了 right:-290px!important，
+ * 位移没跟着改，于是展开后面板右边缘超出视口 14px，菜单最右边被切掉。
+ * 这里把位移换成绝对值，跟 -290px 对齐，展开后正好贴齐屏幕右边。
+ */
+@media screen and (max-width: 768px) {
+  #sidebar #sidebar-menus.open {
+    -webkit-transform: translate3d(-290px, 0, 0) !important;
+    transform: translate3d(-290px, 0, 0) !important;
+  }
+}
+
+/* ---------- 文章页头部元信息：日期不被折成两行 ---------- */
+@media screen and (max-width: 768px) {
+  #post-meta time,
+  #post-meta .post-meta-label,
+  #post-meta .post-meta-icon {
+    white-space: nowrap;
+  }
+}
+
+/* ---------- 正文里的宽元素：表格 / 代码块 / 图片不撑破卡片 ---------- */
+@media screen and (max-width: 768px) {
+  #article-container {
+    word-break: break-word;
+  }
+
+  #article-container img {
+    max-width: 100%;
+    height: auto;
+  }
+
+  /* 表格默认不换行，窄屏会顶出容器；这里允许单元格内折行并兜住横向滚动 */
+  #article-container table {
+    display: block;
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  #article-container table th,
+  #article-container table td {
+    white-space: normal;
+    word-break: break-word;
+  }
+
+  /* 代码块内部的 table/td 是 highlight 自己的排版结构，别被上面的规则带走：
+     恢复成「整块横向滚动、代码不折行」，长命令才能看全 */
+  #article-container figure.highlight table {
+    width: auto;
+    display: block;
+    overflow: auto;
+  }
+
+  #article-container figure.highlight table th,
+  #article-container figure.highlight table td {
+    white-space: pre;
+    word-break: normal;
+  }
+
+  #article-container figure.highlight,
+  #article-container pre {
+    max-width: 100%;
+    overflow-x: auto;
+    word-break: normal;
+  }
+
+  /* 超长英文串 / URL 不撑破正文 */
+  #article-container a,
+  #article-container code {
+    word-break: break-word;
+  }
+}
