@@ -1004,7 +1004,16 @@
       if (canPjax) return
       requestIdleCallback(function () { prefetch(a.href) }, { timeout: 800 })
     }, { passive: true })
-    requestIdleCallback(function () { loadIndex() }, { timeout: 4500 })
+    // 搜索索引 gzip 后还有 260KB 左右，不能和首屏图片抢带宽：
+    // 等 load（图片都下完）之后再空闲预取，3g 及以下只在打开搜索时才加载。
+    var lightNet = /2g|3g/.test(conn.effectiveType || '')
+    if (!lightNet) {
+      var warmIndex = function () {
+        requestIdleCallback(function () { loadIndex() }, { timeout: 6000 })
+      }
+      if (doc.readyState === 'complete') setTimeout(warmIndex, 800)
+      else window.addEventListener('load', function () { setTimeout(warmIndex, 800) }, { once: true })
+    }
   }
 
   $$('.post-main a[target="_blank"]').forEach(function (a) { a.rel = a.rel || 'noopener' })

@@ -12,7 +12,7 @@
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url('https://npm.webcache.cn/webxc@1.0.33/2026imgs/fonts/harmonyos/HarmonyOS_Regular.subset.woff2') format('woff2');
+  src: url('https://npm.webcache.cn/webxc@1.0.35/2026imgs/fonts/harmonyos/HarmonyOS_Regular.subset.woff2') format('woff2');
 }
 :root {
   --font-sans: 'HarmonyOS_Regular', -apple-system, BlinkMacSystemFont, "Segoe UI",
@@ -211,7 +211,7 @@ svg.i.caret { width: 14px; height: 14px; transition: transform .3s var(--ease); 
 .drawer.is-open { transform: none; }
 /* 站点背景暗纹：butterfly 同款 postssback.svg，浅色自然可见，深色下降低对比 */
 html[data-bg-texture="1"] body {
-  background-image: url('https://npm.webcache.cn/webxc@1.0.33/2026imgs/svg/postssback.svg');
+  background-image: url('https://npm.webcache.cn/webxc@1.0.35/2026imgs/svg/postssback.svg');
   background-repeat: repeat;
   /* 不用 fixed：固定背景每帧都要重绘，随文档滚动几乎看不出差别 */
   background-attachment: scroll;
